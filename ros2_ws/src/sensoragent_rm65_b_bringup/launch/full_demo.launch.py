@@ -27,7 +27,6 @@ def generate_launch_description():
             "auto_focus_robot": LaunchConfiguration("auto_focus_robot"),
             "world_file": LaunchConfiguration("world_file"),
             "bridge_camera": LaunchConfiguration("bridge_camera"),
-            "start_rviz": LaunchConfiguration("start_rviz"),
         }.items(),
     )
 
@@ -35,6 +34,9 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(launch_directory, "moveit_robotiq_demo.launch.py")
         ),
+        launch_arguments={
+            "start_rviz": LaunchConfiguration("start_rviz"),
+        }.items(),
         condition=IfCondition(LaunchConfiguration("start_moveit")),
     )
 
