@@ -34,6 +34,9 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(
             os.path.join(launch_directory, "moveit_robotiq_demo.launch.py")
         ),
+        launch_arguments={
+            "start_rviz": LaunchConfiguration("start_rviz"),
+        }.items(),
         condition=IfCondition(LaunchConfiguration("start_moveit")),
     )
 
@@ -54,9 +57,18 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            DeclareLaunchArgument("render_engine", default_value="ogre"),
+            DeclareLaunchArgument(
+                "render_engine",
+                default_value="ogre",
+                description="Gazebo server rendering engine; GUI uses OGRE2.",
+            ),
             DeclareLaunchArgument("auto_focus_robot", default_value="false"),
             DeclareLaunchArgument("start_moveit", default_value="true"),
+            DeclareLaunchArgument(
+                "start_rviz",
+                default_value="false",
+                description="Start RViz; disable it if the display backend is unstable.",
+            ),
             DeclareLaunchArgument("start_robot_bridge", default_value="true"),
             DeclareLaunchArgument(
                 "robot_bridge_host",

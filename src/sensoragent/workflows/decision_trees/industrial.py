@@ -29,6 +29,8 @@ from sensoragent.workflows.actionlists.industrial import (
   pick_staging_joints,
 )
 
+GROUND_TRUTH_BIN_CELL_AXIS_TOLERANCE_XY = 0.025
+
 
 def build_industrial_recovery_pick_place_tree(
   joint_poses: Mapping[str, Any] | None = None,
@@ -86,6 +88,40 @@ def build_industrial_recovery_pick_place_tree(
     on_success="plan_pick",
     on_failure="classify_failure",
   )
+  object_profile_available = detect_tool in {
+    "vision.config_detect",
+    "vision.gazebo_ground_truth_detect",
+  }
+  plan_pick_input = {
+    "pose_3d": "{{ object.pose_3d }}",
+    "position_offset": PICK_POSITION_OFFSET,
+    "approach_distance": PICK_APPROACH_DISTANCE,
+    "pregrasp_distance": PICK_PREGRASP_DISTANCE,
+    "lift_height": PICK_LIFT_HEIGHT,
+  }
+  pick_input = {
+    "plan": "{{ pick_plan.plan }}",
+    "object_id": "{{ object.object_id }}",
+    "speed": PICK_SPEED,
+    "descent_speed": PICK_DESCENT_SPEED,
+    "close_opening": GRIPPER_CLOSE_OPENING,
+    "gripper_force": GRIPPER_PICK_FORCE,
+  }
+  place_open_input = {
+    "opening": GRIPPER_OPEN_OPENING,
+    "speed": GRIPPER_SPEED,
+  }
+  if object_profile_available:
+    plan_pick_input["position_offset"] = [
+      0.0,
+      0.0,
+      "{{ object.pick_offset_z }}",
+    ]
+    plan_pick_input["orientation"] = "{{ object.grasp_orientation }}"
+    pick_input["open_opening"] = "{{ object.pick_opening }}"
+    pick_input["close_opening"] = "{{ object.grasp_opening }}"
+    pick_input["descent_speed"] = "{{ object.pick_descent_speed }}"
+    place_open_input["opening"] = "{{ object.release_opening }}"
   redetect_nodes = _detect_sequence(
     detect_tool=detect_tool,
     capture_tool=capture_tool,
@@ -109,6 +145,24 @@ def build_industrial_recovery_pick_place_tree(
     on_success=after_verify_grasp,
     on_failure="classify_failure",
   )
+  recovered_lift_nodes = _verify_recovered_lift_sequence(
+    detect_tool=detect_tool,
+    on_success=after_verify_grasp,
+  )
+  recover_pick_at_pose_input = {
+    "pose_3d": "{{ recovered_observed_pose }}",
+    "object_id": "{{ object.object_id }}",
+  }
+  if object_profile_available:
+    recover_pick_at_pose_input["position_offset"] = [
+      0.0,
+      0.0,
+      "{{ object.pick_offset_z }}",
+    ]
+    recover_pick_at_pose_input["orientation"] = "{{ object.grasp_orientation }}"
+    recover_pick_at_pose_input["open_opening"] = "{{ object.pick_opening }}"
+    recover_pick_at_pose_input["close_opening"] = "{{ object.grasp_opening }}"
+    recover_pick_at_pose_input["descent_speed"] = "{{ object.pick_descent_speed }}"
   start = "observe_before_detect" if observe is not None else detect_nodes[0].name
   recover_redetect_target = (
     "recover_observe_before_redetect" if observe is not None else redetect_nodes[0].name
@@ -146,7 +200,11 @@ def build_industrial_recovery_pick_place_tree(
     on_failure="failure",
   )
   live_wrong_bin_recovery = bool(live_verify and capture_tool)
-  pick_recovery_target = recover_redetect_target if capture_tool else "recover_pick"
+  pick_recovery_target = (
+    recover_redetect_target
+    if capture_tool or detect_tool == "vision.gazebo_ground_truth_detect"
+    else "recover_pick"
+  )
 
   inputs = {
     "object_query": "string",
@@ -178,13 +236,7 @@ def build_industrial_recovery_pick_place_tree(
         name="plan_pick",
         kind=DecisionNodeKind.TOOL,
         target="robot.plan_top_down_pick",
-        input={
-          "pose_3d": "{{ object.pose_3d }}",
-          "position_offset": PICK_POSITION_OFFSET,
-          "approach_distance": PICK_APPROACH_DISTANCE,
-          "pregrasp_distance": PICK_PREGRASP_DISTANCE,
-          "lift_height": PICK_LIFT_HEIGHT,
-        },
+        input=plan_pick_input,
         save_as="pick_plan",
         on_success=after_plan_pick,
         on_failure="classify_failure",
@@ -194,14 +246,7 @@ def build_industrial_recovery_pick_place_tree(
         name="pick",
         kind=DecisionNodeKind.SKILL,
         target="robot.pick",
-        input={
-          "plan": "{{ pick_plan.plan }}",
-          "object_id": "{{ object.object_id }}",
-          "speed": PICK_SPEED,
-          "descent_speed": PICK_DESCENT_SPEED,
-          "close_opening": GRIPPER_CLOSE_OPENING,
-          "gripper_force": GRIPPER_PICK_FORCE,
-        },
+        input=pick_input,
         save_as="pick_result",
         on_success="verify_grasp",
         on_failure="classify_failure",
@@ -255,10 +300,7 @@ def build_industrial_recovery_pick_place_tree(
         name="place_open_gripper",
         kind=DecisionNodeKind.TOOL,
         target="gripper.open",
-        input={
-          "opening": GRIPPER_OPEN_OPENING,
-          "speed": GRIPPER_SPEED,
-        },
+        input=place_open_input,
         on_success="place_lift_clearance",
         on_failure="classify_failure",
       ),
@@ -373,15 +415,17 @@ def build_industrial_recovery_pick_place_tree(
         # pose_3d is injected by the runtime from the observed failure pose
         # (node_input_overrides); without an observation this branch is not
         # routed to, so the template variable is always resolved by then.
-        input={
-          "pose_3d": "{{ recovered_observed_pose }}",
-          "object_id": "{{ object_query }}",
-        },
+        input=recover_pick_at_pose_input,
         save_as="recovered_pick",
         max_retries=1,
-        on_success="resolve_place_target",
+        on_success=(
+          recovered_lift_nodes[0].name
+          if recovered_lift_nodes
+          else "resolve_place_target"
+        ),
         on_failure="failure",
       ),
+      *recovered_lift_nodes,
       DecisionNode(
         name="recover_place",
         kind=DecisionNodeKind.ACTIONLIST,
@@ -510,11 +554,37 @@ def _verify_in_bin_sequence(
 ) -> list[DecisionNode]:
   """Build post-place verification nodes.
 
-  Without ``live_verify`` the verification echoes the commanded release pose,
-  which keeps deterministic runs green but cannot observe a wrong bin. With
-  ``live_verify`` a fresh frame is captured and the object re-detected, so the
-  verified position is a real observation.
+  Camera-backed verification captures a fresh frame. Gazebo ground-truth mode
+  queries the selected model by ID. Other deterministic runs fall back to the
+  commanded release pose.
   """
+
+  if detect_tool == "vision.gazebo_ground_truth_detect":
+    return [
+      DecisionNode(
+        name=redetect_node,
+        kind=DecisionNodeKind.TOOL,
+        target=detect_tool,
+        input={"query": "{{ object.object_id }}"},
+        save_as=observed_key,
+        max_retries=1,
+        on_success=verify_node,
+        on_failure=on_failure,
+      ),
+      DecisionNode(
+        name=verify_node,
+        kind=DecisionNodeKind.TOOL,
+        target="vision.verify_object_in_bin",
+        input={
+          "target": "{{ target }}",
+          "object_pose": f"{{{{ {observed_key} }}}}",
+          "axis_tolerance_xy": GROUND_TRUTH_BIN_CELL_AXIS_TOLERANCE_XY,
+        },
+        save_as=save_as,
+        on_success=on_success,
+        on_failure=on_failure,
+      ),
+    ]
 
   if not (live_verify and capture_tool):
     return [
@@ -585,9 +655,9 @@ def _verify_lifted_sequence(
 ) -> list[DecisionNode]:
   """Build post-grasp lift verification nodes.
 
-  Without live verification this is empty: the gripper-state check in
-  ``verify_grasp`` is all the evidence available, so an object that slipped out
-  after closing cannot be observed.
+  Camera-backed runs re-detect the object after grasping. Gazebo ground-truth
+  runs query the exact model ID, which remains available even when the object
+  is occluded by the gripper.
 
   With live verification a fresh frame is re-detected and the object's z rise
   compared against its pre-grasp pose. The re-detection is deliberately
@@ -596,6 +666,34 @@ def _verify_lifted_sequence(
   still resting near its original height fails, which the failure detector maps
   to DROPPED_OBJECT via the ``verify_object_lifted`` step name.
   """
+
+  if detect_tool == "vision.gazebo_ground_truth_detect":
+    return [
+      DecisionNode(
+        name="redetect_post_grasp",
+        kind=DecisionNodeKind.TOOL,
+        target=detect_tool,
+        input={"query": "{{ object.object_id }}"},
+        save_as="lifted_object",
+        max_retries=0,
+        on_success="verify_object_lifted",
+        on_failure=on_failure,
+      ),
+      DecisionNode(
+        name="verify_object_lifted",
+        kind=DecisionNodeKind.TOOL,
+        target="vision.verify_object_lifted",
+        input={
+          "before_pose": "{{ object.pose_3d }}",
+          "after_pose": "{{ lifted_object.pose_3d }}",
+          "min_lift_delta": PICK_LIFT_HEIGHT / 2.0,
+        },
+        save_as="lift_check",
+        max_retries=0,
+        on_success=on_success,
+        on_failure=on_failure,
+      ),
+    ]
 
   if not (live_verify and capture_tool):
     return []
@@ -635,12 +733,47 @@ def _verify_lifted_sequence(
       target="vision.verify_object_lifted",
       input={
         "before_pose": "{{ object.pose_3d }}",
-        "after_pose": "{{ lifted_object }}",
+        "after_pose": "{{ lifted_object.pose_3d }}",
         "min_lift_delta": PICK_LIFT_HEIGHT / 2.0,
       },
       save_as="lift_check",
       on_success=on_success,
       on_failure=on_failure,
+    ),
+  ]
+
+
+def _verify_recovered_lift_sequence(
+  *,
+  detect_tool: str,
+  on_success: str,
+) -> list[DecisionNode]:
+  if detect_tool != "vision.gazebo_ground_truth_detect":
+    return []
+  return [
+    DecisionNode(
+      name="redetect_recovered_post_grasp",
+      kind=DecisionNodeKind.TOOL,
+      target=detect_tool,
+      input={"query": "{{ object.object_id }}"},
+      save_as="recovered_lifted_object",
+      max_retries=0,
+      on_success="verify_recovered_object_lifted",
+      on_failure="failure",
+    ),
+    DecisionNode(
+      name="verify_recovered_object_lifted",
+      kind=DecisionNodeKind.TOOL,
+      target="vision.verify_object_lifted",
+      input={
+        "before_pose": "{{ recovered_observed_pose }}",
+        "after_pose": "{{ recovered_lifted_object.pose_3d }}",
+        "min_lift_delta": PICK_LIFT_HEIGHT / 2.0,
+      },
+      save_as="recovered_lift_check",
+      max_retries=0,
+      on_success=on_success,
+      on_failure="failure",
     ),
   ]
 

@@ -422,6 +422,70 @@ class VisionVerificationToolTest(TestCase):
     self.assertFalse(wrong.success)
     self.assertIn("WRONG_BIN", wrong.error or "")
 
+  def test_ground_truth_bin_check_rejects_pose_outside_clear_cell(self) -> None:
+    tool = VisionVerifyObjectInBinTool({
+      "bin_cell_2": {
+        "position": [-0.28, -0.097, 0.25],
+        "orientation": [0.0, 1.0, 0.0, 0.0],
+        "frame_id": "base_link",
+      }
+    })
+
+    result = tool.run(
+      _call(
+        "vision.verify_object_in_bin",
+        {
+          "target": "bin_cell_2",
+          "pose_3d": [-0.23, -0.097, 0.15],
+          "tolerance_xy": 0.025,
+        },
+        TraceContext(),
+      )
+    )
+
+    self.assertFalse(result.success)
+    self.assertGreater(result.output["distance_xy"], result.output["tolerance_xy"])
+
+  def test_ground_truth_bin_check_accepts_pose_within_each_cell_axis(self) -> None:
+    tool = VisionVerifyObjectInBinTool({
+      "bin_cell_1": {
+        "position": [-0.167, -0.097, 0.25],
+        "orientation": [0.0, 1.0, 0.0, 0.0],
+        "frame_id": "base_link",
+      }
+    })
+
+    result = tool.run(
+      _call(
+        "vision.verify_object_in_bin",
+        {
+          "target": "bin_cell_1",
+          "pose_3d": [-0.1420613296, -0.0760997319, 0.1573088215],
+          "axis_tolerance_xy": 0.025,
+        },
+        TraceContext(),
+      )
+    )
+
+    self.assertTrue(result.success, msg=result.error)
+    self.assertGreater(result.output["distance_xy"], 0.025)
+    self.assertLessEqual(max(result.output["axis_offset_xy"]), 0.025)
+
+    outside = tool.run(
+      _call(
+        "vision.verify_object_in_bin",
+        {
+          "target": "bin_cell_1",
+          "pose_3d": [-0.1419, -0.097, 0.157],
+          "axis_tolerance_xy": 0.025,
+        },
+        TraceContext(),
+      )
+    )
+
+    self.assertFalse(outside.success)
+    self.assertGreater(outside.output["axis_offset_xy"][0], 0.025)
+
   def test_verify_object_lifted_detects_drop(self) -> None:
     tool = VisionVerifyObjectLiftedTool()
     trace = TraceContext()

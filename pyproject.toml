@@ -9,6 +9,9 @@ dependencies = [
   "requests>=2.32",
 ]
 
+[project.optional-dependencies]
+langgraph = ["langgraph>=1.0,<2"]
+
 [project.scripts]
 sensoragent = "sensoragent.services.cli.main:main"
 

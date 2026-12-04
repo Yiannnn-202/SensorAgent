@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -62,6 +62,7 @@ from sensoragent.tools.robot.pick_profile import RobotSelectPickProfileTool
 from sensoragent.tools.vision import (
   VisionConfigDetectTool,
   VisionDualBranchDetectTool,
+  VisionGazeboGroundTruthDetectTool,
   VisionGroundedSam2Tool,
   VisionOpenVocabularyDetectTool,
   VisionYolo11SegDetectTool,
@@ -109,6 +110,7 @@ AVAILABLE_TOOLS: dict[str, ToolFactory] = {
 
 SCENE_TOOL_NAMES = {
   "vision.config_detect",
+  "vision.gazebo_ground_truth_detect",
   "vision.dual_branch_detect",
   "vision.grounded_sam2",
   "vision.open_vocab_detect",
@@ -125,6 +127,8 @@ def _configured_detection_tool(config: SensorAgentConfig) -> str:
 
   enabled_tools = set(config.tools.enabled or ())
   backend = str(config.integrations.vision.get("backend", "")).casefold()
+  if "vision.gazebo_ground_truth_detect" in enabled_tools or backend == "gazebo_ground_truth":
+    return "vision.gazebo_ground_truth_detect"
   if "vision.dual_branch_detect" in enabled_tools or backend == "dual_branch":
     return "vision.dual_branch_detect"
   if "vision.grounded_sam2" in enabled_tools or backend == "grounding_dino":
@@ -157,6 +161,23 @@ def _build_scene_tool(tool_name: str, config: SensorAgentConfig):
   if tool_name == "vision.config_detect":
     catalog = config.scene.objects or {}
     return VisionConfigDetectTool(catalog, config.scene.release_profiles)
+  if tool_name == "vision.gazebo_ground_truth_detect":
+    vision_config = config.integrations.vision
+    ground_truth_config = dict(vision_config.get("gazebo_ground_truth") or {})
+    return VisionGazeboGroundTruthDetectTool(
+      object_ontology=config.scene.object_ontology,
+      world_name=str(ground_truth_config.get("world_name", "empty")),
+      ign_binary=str(ground_truth_config.get("ign_binary", "ign")),
+      timeout_seconds=float(ground_truth_config.get("timeout_seconds", 5.0)),
+      source_bounds_world=ground_truth_config.get("source_bounds_world"),
+      release_profiles=config.scene.release_profiles,
+      camera_to_base=vision_config.get("T_base_camera"),
+      image_size=ground_truth_config.get("image_size", (848, 480)),
+      horizontal_fov=float(ground_truth_config.get("horizontal_fov", 1.047)),
+      spatial_tolerance_px=float(
+        ground_truth_config.get("spatial_tolerance_px", 8.0)
+      ),
+    )
   if tool_name in {
     "vision.grounded_sam2",
     "vision.dual_branch_detect",
@@ -390,7 +411,23 @@ def _build_tool(tool_name: str, config: SensorAgentConfig, robot_client=None):
   if tool_name in ROBOT_TOOL_FACTORIES:
     if robot_client is None:
       raise ValueError("Robot client is required for robot control tools")
-    return ROBOT_TOOL_FACTORIES[tool_name](robot_client)
+    tool = ROBOT_TOOL_FACTORIES[tool_name](robot_client)
+    if isinstance(robot_client, HttpRobotControlClient):
+      robot_timeout = float(config.integrations.robot.get("timeout_seconds", 120.0))
+      if tool_name in {
+        "robot.ensure_observe_pose",
+        "robot.move_joints",
+        "robot.move_pose",
+        "robot.move_linear",
+      } and robot_timeout > 125.0:
+        tool.spec = replace(tool.spec, timeout_seconds=robot_timeout + 100.0)
+      elif tool_name in {"gripper.open", "gripper.close"}:
+        gripper_timeout = min(robot_timeout, 125.0) + 5.0
+        tool.spec = replace(
+          tool.spec,
+          timeout_seconds=max(tool.spec.timeout_seconds, gripper_timeout),
+        )
+    return tool
   if tool_name in {
     "audio.listen_transcribe",
     "audio.listen_vad_transcribe",

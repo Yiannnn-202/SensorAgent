@@ -344,6 +344,8 @@ class SortingConfigActionListTest(TestCase):
     self.assertEqual(result.output["release_z"], 0.22)
     self.assertEqual(result.output["pick_offset_z"], 0.04)
     self.assertEqual(result.output["grasp_opening"], 0.032)
+    self.assertEqual(result.output["pick_opening"], 0.0848)
+    self.assertEqual(result.output["pick_descent_speed"], 1.2)
     self.assertEqual(result.output["grasp_orientation"], long_axis_grasp)
 
   def test_pick_only_defaults_preserve_existing_pick_inputs(self) -> None:

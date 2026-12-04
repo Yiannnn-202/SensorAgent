@@ -1,7 +1,7 @@
 {
   "name": "vision.verify_object_in_bin",
   "version": "0.1.0",
-  "description": "Verify that an observed object position lies inside a named place target.",
+  "description": "Verify that an observed object position lies inside a named place target using radial or per-axis tolerance.",
   "input_schema": {
     "type": "object",
     "required": ["target"],
@@ -11,6 +11,7 @@
       "object_pose": {"type": "object"},
       "target_pose": {"type": "object"},
       "tolerance_xy": {"type": "number"},
+      "axis_tolerance_xy": {"type": "number", "minimum": 0},
       "max_z_error": {"type": "number"}
     }
   },
@@ -25,6 +26,8 @@
       "distance_xy": {"type": "number"},
       "z_error": {"type": "number"},
       "tolerance_xy": {"type": "number"},
+      "axis_offset_xy": {"type": "array", "items": {"type": "number"}},
+      "axis_tolerance_xy": {"type": "number"},
       "max_z_error": {"type": "number"}
     }
   },

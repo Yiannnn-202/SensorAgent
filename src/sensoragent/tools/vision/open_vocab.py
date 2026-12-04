@@ -1761,10 +1761,16 @@ class VisionOpenVocabularyDetectTool:
       )
     if image_path is None:
       raise ValueError("image_path is required for SAM 2 mask refinement")
+    sam_image_path = image_path
+    image_source = Path(image_path)
+    if image_source.suffix.casefold() == ".npy":
+      png_source = image_source.with_suffix(".png")
+      if png_source.is_file():
+        sam_image_path = str(png_source)
     started = time.perf_counter()
     try:
       polygons = self._mask_refiner.segment(
-        image_path=image_path,
+        image_path=sam_image_path,
         bbox_2d=detection.bbox_2d,
         device=options.device,
       )

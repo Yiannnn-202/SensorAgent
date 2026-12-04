@@ -28,6 +28,7 @@ from agent_bridge_support import (  # noqa: E402
 )
 
 from sensoragent.agent import AgentBundle, build_agent  # noqa: E402
+from sensoragent.agent.langgraph_sorting import LangGraphSortingRouter  # noqa: E402
 from sensoragent.config import SensorAgentConfig, load_config  # noqa: E402
 from sensoragent.integrations import OpenAICompatibleClient, load_llm_config_from_env  # noqa: E402
 from sensoragent.grounding import (  # noqa: E402
@@ -411,19 +412,31 @@ class CompetitionSortingSession:
       trace = TraceContext()
       if actionlist is not None:
         result = self.bundle.actionlist_runtime.run(actionlist, input_data, trace)
-        step_records = [asdict(step) for step in result.steps]
+        result_steps = result.steps
         workflow_name = self.actionlist_name
       else:
         tree = self.bundle.decision_trees[self.decision_tree_name or ""]
         result = self.bundle.decision_tree_runtime.run(tree, input_data, trace)
-        step_records = [asdict(node) for node in result.nodes]
+        result_steps = result.nodes
         workflow_name = self.decision_tree_name
+      step_records = [asdict(step) for step in result_steps]
       if isinstance(result.output, dict) and isinstance(result.output.get("world_state"), dict):
         self.world.merge_runtime_state(result.output["world_state"])
+      failed_step = next(
+        (
+          step
+          for step in reversed(result_steps)
+          if not step.success and step.error
+        ),
+        None,
+      )
+      attempt_error = result.error or (
+        failed_step.error if failed_step is not None else None
+      )
       attempt_result = {
         "attempt": attempt,
         "success": result.success,
-        "error": result.error,
+        "error": attempt_error,
         "trace": trace.to_dict(),
         "steps": step_records,
       }
@@ -440,13 +453,14 @@ class CompetitionSortingSession:
       if attempt > self.max_recovery_attempts:
         break
 
-      failed_step = next(
-        (step for step in reversed(result.steps) if not step.success),
-        None,
-      )
+      if failed_step is None:
+        failed_step = next(
+          (step for step in reversed(result_steps) if not step.success),
+          None,
+        )
       evidence = {
         "failed_step": failed_step.step if failed_step else "unknown",
-        "error": result.error,
+        "error": attempt_error,
         "output": failed_step.output if failed_step else None,
       }
       classification = self.bundle.tool_runtime.invoke(
@@ -558,6 +572,11 @@ def _parser() -> argparse.ArgumentParser:
   parser.add_argument("--mode", choices=("text", "voice"), default="text")
   parser.add_argument("--command", help="Run one text command and exit.")
   parser.add_argument("--execute", action="store_true")
+  parser.add_argument(
+    "--langgraph",
+    action="store_true",
+    help="Route commands through the optional LangGraph/OpenAI gate.",
+  )
   parser.add_argument("--duration", type=float, default=15.0)
   parser.add_argument(
     "--llm-grounding",
@@ -588,26 +607,34 @@ def _parser() -> argparse.ArgumentParser:
   parser.add_argument("--max-turns", type=int, default=None)
   parser.add_argument("--max-recovery-attempts", type=int, default=1)
   parser.add_argument("--jsonl-out", type=Path, default=None)
+  parser.add_argument("--bridge-wait-seconds", type=float, default=180.0)
+  parser.add_argument("--ready-wait-seconds", type=float, default=180.0)
   return parser
 
 
 def main(argv: list[str] | None = None) -> int:
   args = _parser().parse_args(argv)
+  if args.langgraph and args.backend != "sim":
+    raise ValueError("--langgraph is currently restricted to the sim backend")
   if args.max_turns is not None and args.max_turns < 1:
     raise ValueError("--max-turns must be >= 1")
   if args.max_recovery_attempts < 0:
     raise ValueError("--max-recovery-attempts must be >= 0")
+  if args.bridge_wait_seconds < 1:
+    raise ValueError("--bridge-wait-seconds must be >= 1")
+  if args.ready_wait_seconds < 1:
+    raise ValueError("--ready-wait-seconds must be >= 1")
 
   config = load_config(args.config)
   endpoint = str(
     config.integrations.robot.get("endpoint", "http://127.0.0.1:8765")
   )
   if args.execute:
-    wait_for_bridge(endpoint, 30.0)
+    wait_for_bridge(endpoint, args.bridge_wait_seconds)
     check_bridge(endpoint)
     wait_for_ready(
       endpoint,
-      60.0,
+      args.ready_wait_seconds,
       ("move_action", "execute_trajectory", "cartesian_path", "gripper_cmd"),
     )
   active_config = prepare_config(
@@ -625,9 +652,25 @@ def main(argv: list[str] | None = None) -> int:
     llm_grounding_mode=args.llm_grounding_mode,
     max_recovery_attempts=args.max_recovery_attempts,
   )
+  router = (
+    LangGraphSortingRouter(
+      OpenAICompatibleClient(load_llm_config_from_env()),
+      lambda command, turn_index: session.handle_text(
+        command,
+        turn_index=turn_index,
+      ),
+    )
+    if args.langgraph
+    else None
+  )
+
+  def handle_text(command: str, turn_index: int) -> dict:
+    if router is None:
+      return session.handle_text(command, turn_index=turn_index)
+    return router.invoke(command, turn_index=turn_index)
 
   if args.command is not None:
-    result = session.handle_text(args.command, turn_index=0)
+    result = handle_text(args.command, turn_index=0)
     _append_jsonl(jsonl_path, result)
     _print_json(result, sys.stdout)
     return 0 if result["success"] else 2
@@ -655,7 +698,7 @@ def main(argv: list[str] | None = None) -> int:
         continue
       transcript = str(listen["output"].get("text", "")).strip()
 
-    result = session.handle_text(transcript, turn_index=turn_index)
+    result = handle_text(transcript, turn_index=turn_index)
     _append_jsonl(jsonl_path, result)
     _print_json(result, sys.stdout)
     turn_index += 1

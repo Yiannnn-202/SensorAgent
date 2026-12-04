@@ -84,7 +84,12 @@ bash scripts/linux/run_sim_agent.sh --dry-run
 bash scripts/linux/run_sim_agent.sh --no-start-stack
 bash scripts/linux/run_sim_agent.sh --llm-grounding-mode fallback
 bash scripts/linux/run_sim_agent.sh --no-llm-grounding
+bash scripts/linux/run_sim_agent.sh --bridge-wait 300 --ready-wait 300
 ```
+
+On WSLg, MoveIt RViz uses Mesa llvmpipe software rendering to avoid WSL's
+unstable hardware OpenGL path. Gazebo's 3D GUI uses OGRE2, while its sensor
+rendering remains on OGRE.
 
 ## Hardware environment
 

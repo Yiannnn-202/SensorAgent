@@ -286,29 +286,32 @@ def build_industrial_pick_at_pose_actionlist(
   (dropped mid-transport, placed in the wrong cell): re-detecting would return
   the stale config pose, so the observed pose is handed straight to the pick
   planner. The arm ends at the lift pose with the gripper closed on the object."""
-  pick_staging = pick_staging_joints(joint_poses)
-  carry = carry_joints(joint_poses)
-
   return ActionList(
     name="industrial.pick_at_pose_actionlist",
     description="Industrial pick at an observed pose; no detection, arm ends holding the object.",
     inputs={
       "pose_3d": "array",
       "object_id": "string",
+      "orientation": "array",
       "position_offset": "array",
       "approach_distance": "number",
       "pregrasp_distance": "number",
       "lift_height": "number",
       "close_opening": "number",
       "gripper_force": "number",
+      "open_opening": "number",
+      "descent_speed": "number",
     },
     input_defaults={
       "position_offset": PICK_POSITION_OFFSET,
       "approach_distance": PICK_APPROACH_DISTANCE,
       "pregrasp_distance": PICK_PREGRASP_DISTANCE,
       "lift_height": PICK_LIFT_HEIGHT,
+      "orientation": [0.0, 1.0, 0.0, 0.0],
       "close_opening": GRIPPER_CLOSE_OPENING,
       "gripper_force": GRIPPER_PICK_FORCE,
+      "open_opening": GRIPPER_OPEN_OPENING,
+      "descent_speed": PICK_DESCENT_SPEED,
     },
     tags=("industrial", "pick", "verify", "recovery"),
     steps=[
@@ -319,13 +322,13 @@ def build_industrial_pick_at_pose_actionlist(
         input={
           "pose_3d": "{{ pose_3d }}",
           "position_offset": "{{ position_offset }}",
+          "orientation": "{{ orientation }}",
           "approach_distance": "{{ approach_distance }}",
           "pregrasp_distance": "{{ pregrasp_distance }}",
           "lift_height": "{{ lift_height }}",
         },
         save_as="pick_plan",
       ),
-      *optional_move_joints_step("pick_staging_joints", pick_staging, PICK_SPEED),
       ActionStep(
         name="pick",
         kind=ActionStepKind.SKILL,
@@ -334,7 +337,8 @@ def build_industrial_pick_at_pose_actionlist(
           "plan": "{{ pick_plan.plan }}",
           "object_id": "{{ object_id }}",
           "speed": PICK_SPEED,
-          "descent_speed": PICK_DESCENT_SPEED,
+          "descent_speed": "{{ descent_speed }}",
+          "open_opening": "{{ open_opening }}",
           "close_opening": "{{ close_opening }}",
           "gripper_force": "{{ gripper_force }}",
         },
@@ -347,7 +351,6 @@ def build_industrial_pick_at_pose_actionlist(
         input={},
         save_as="grasp_check",
       ),
-      *optional_move_joints_step("carry_joints", carry, PICK_SPEED),
     ],
   )
 

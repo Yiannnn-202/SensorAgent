@@ -79,9 +79,9 @@ def generate_launch_description():
         ),
         launch_arguments={
             "gz_args": [
-                "-v 4 -r --render-engine ",
+                "-v 4 -r --render-engine-server ",
                 LaunchConfiguration("render_engine"),
-                " ",
+                " --render-engine-gui ogre2 ",
                 world_path,
             ]
         }.items(),
@@ -282,7 +282,11 @@ def generate_launch_description():
         [
             DeclareLaunchArgument("start_gazebo", default_value="true"),
             DeclareLaunchArgument("auto_focus_robot", default_value="false"),
-            DeclareLaunchArgument("render_engine", default_value="ogre"),
+            DeclareLaunchArgument(
+                "render_engine",
+                default_value="ogre",
+                description="Gazebo server rendering engine; GUI uses OGRE2.",
+            ),
             DeclareLaunchArgument(
                 "world_file",
                 default_value="industrial_pgs.sdf",

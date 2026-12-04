@@ -14,7 +14,10 @@ class VisionVerifyObjectInBinTool:
 
   spec = ToolSpec(
     name="vision.verify_object_in_bin",
-    description="Check whether an observed object position lies in a named place target.",
+    description=(
+      "Check whether an observed object position lies inside a named place target "
+      "using radial or per-axis tolerance."
+    ),
     tags=("vision", "verify", "place"),
   )
 
@@ -39,10 +42,31 @@ class VisionVerifyObjectInBinTool:
       )
     tolerance_xy = float(call.input.get("tolerance_xy", 0.08))
     max_z_error = float(call.input.get("max_z_error", 0.25))
+    axis_tolerance_xy_value = call.input.get("axis_tolerance_xy")
+    if axis_tolerance_xy_value is not None and (
+      not isinstance(axis_tolerance_xy_value, (int, float))
+      or isinstance(axis_tolerance_xy_value, bool)
+      or not isfinite(axis_tolerance_xy_value)
+      or axis_tolerance_xy_value < 0
+    ):
+      return ToolResult(
+        tool=self.spec.name,
+        success=False,
+        error="axis_tolerance_xy must be a non-negative number",
+      )
     target_position = list(target_pose.position)
-    distance_xy = dist(object_position[:2], target_position[:2])
+    offset_xy = [
+      object_position[index] - target_position[index]
+      for index in range(2)
+    ]
+    distance_xy = dist(offset_xy, [0.0, 0.0])
     z_error = abs(object_position[2] - target_position[2])
-    in_target = distance_xy <= tolerance_xy and z_error <= max_z_error
+    if axis_tolerance_xy_value is None:
+      in_xy_target = distance_xy <= tolerance_xy
+    else:
+      axis_tolerance_xy = float(axis_tolerance_xy_value)
+      in_xy_target = all(abs(offset) <= axis_tolerance_xy for offset in offset_xy)
+    in_target = in_xy_target and z_error <= max_z_error
     output = {
       "target": target,
       "in_target": in_target,
@@ -50,9 +74,13 @@ class VisionVerifyObjectInBinTool:
       "target_position": target_position,
       "distance_xy": distance_xy,
       "z_error": z_error,
-      "tolerance_xy": tolerance_xy,
       "max_z_error": max_z_error,
     }
+    if axis_tolerance_xy_value is None:
+      output["tolerance_xy"] = tolerance_xy
+    else:
+      output["axis_offset_xy"] = [abs(offset) for offset in offset_xy]
+      output["axis_tolerance_xy"] = float(axis_tolerance_xy_value)
     return ToolResult(
       tool=self.spec.name,
       success=in_target,

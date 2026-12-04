@@ -67,6 +67,12 @@ def _build_runtime():
 
 
 class RobotControlTest(TestCase):
+  def test_sim_robot_action_tool_timeouts_cover_configured_bridge_budget(self) -> None:
+    bundle = build_agent_from_config(ROOT / "configs" / "competition_sim_ground_truth.yaml")
+
+    self.assertEqual(bundle.tool_registry.get("robot.move_joints").spec.timeout_seconds, 850.0)
+    self.assertEqual(bundle.tool_registry.get("gripper.open").spec.timeout_seconds, 130.0)
+
   def test_pick_and_place_skills_execute_precomputed_plans(self) -> None:
     client, runtime = _build_runtime()
     trace = TraceContext()
@@ -1009,7 +1015,7 @@ class RobotControlTest(TestCase):
     session.request.return_value = response
     client = HttpRobotControlClient(
       "http://bridge:8765/",
-      timeout_seconds=10.0,
+      timeout_seconds=750.0,
       session=session,
     )
     pose = RobotPose(
@@ -1029,7 +1035,7 @@ class RobotControlTest(TestCase):
         "wait": True,
         "avoid_collisions": True,
       },
-      timeout=10.0,
+      timeout=750.0,
     )
 
   def test_http_motion_timeout_requests_safety_stop(self) -> None:

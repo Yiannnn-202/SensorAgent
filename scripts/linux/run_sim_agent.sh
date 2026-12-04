@@ -8,6 +8,8 @@ EXECUTE="true"
 START_STACK="true"
 EXTRA_ARGS=()
 PYTHON_BIN="${SENSORAGENT_PYTHON:-python3}"
+BRIDGE_WAIT_SECONDS="${SENSORAGENT_SIM_BRIDGE_WAIT:-180}"
+READY_WAIT_SECONDS="${SENSORAGENT_SIM_READY_WAIT:-180}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -27,6 +29,14 @@ while [[ $# -gt 0 ]]; do
       START_STACK="false"
       shift
       ;;
+    --bridge-wait)
+      BRIDGE_WAIT_SECONDS="$2"
+      shift 2
+      ;;
+    --ready-wait)
+      READY_WAIT_SECONDS="$2"
+      shift 2
+      ;;
     *)
       EXTRA_ARGS+=("$1")
       shift
@@ -45,6 +55,16 @@ trap cleanup EXIT INT TERM
 
 cd "${ROOT}"
 if [[ "${START_STACK}" == "true" && "${EXECUTE}" == "true" ]]; then
+  if [[ ! -f "/opt/ros/${ROS_DISTRO:-humble}/setup.bash" ]]; then
+    echo "[SensorAgent] ROS 2 Humble is not installed or not available in this environment." >&2
+    echo "[SensorAgent] Run: bash scripts/linux/prepare_rm65_b_sim.sh" >&2
+    exit 1
+  fi
+  if [[ ! -f "${ROOT}/ros2_ws/install/setup.bash" ]]; then
+    echo "[SensorAgent] The ROS 2 workspace is not built." >&2
+    echo "[SensorAgent] Run: bash scripts/linux/prepare_rm65_b_sim.sh" >&2
+    exit 1
+  fi
   echo "[SensorAgent] Starting Gazebo/MoveIt simulation stack..."
   bash "${ROOT}/scripts/linux/run_industrial_sorting_metal_sim.sh" &
   SIM_PID="$!"
@@ -59,6 +79,10 @@ SESSION_ARGS=(
 if [[ "${EXECUTE}" == "true" ]]; then
   SESSION_ARGS+=(--execute)
 fi
+SESSION_ARGS+=(
+  --bridge-wait-seconds "${BRIDGE_WAIT_SECONDS}"
+  --ready-wait-seconds "${READY_WAIT_SECONDS}"
+)
 SESSION_ARGS+=("${EXTRA_ARGS[@]}")
 
 echo "[SensorAgent] Starting industrial simulation agent loop..."

@@ -45,8 +45,8 @@
           <camera_info_topic>/industrial_camera/camera_info</camera_info_topic>
           <horizontal_fov>1.047</horizontal_fov>
           <image>
-            <width>424</width>
-            <height>240</height>
+            <width>848</width>
+            <height>480</height>
             <format>R8G8B8</format>
           </image>
           <clip>
@@ -65,8 +65,8 @@
           <camera_info_topic>/industrial_camera/depth_camera_info</camera_info_topic>
           <horizontal_fov>1.047</horizontal_fov>
           <image>
-            <width>424</width>
-            <height>240</height>
+            <width>848</width>
+            <height>480</height>
           </image>
           <clip>
             <near>0.10</near>

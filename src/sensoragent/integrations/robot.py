@@ -164,7 +164,7 @@ class HttpRobotControlClient:
       "POST",
       "/move-joints",
       {"joints": joints, "speed": speed, "wait": wait},
-      timeout_seconds=110.0,
+      timeout_seconds=self._timeout_seconds,
       stop_on_timeout=True,
     )
 
@@ -184,7 +184,7 @@ class HttpRobotControlClient:
       "POST",
       "/move-linear" if linear else "/move-pose",
       payload,
-      timeout_seconds=110.0,
+      timeout_seconds=self._timeout_seconds,
       stop_on_timeout=True,
     )
 
@@ -196,7 +196,7 @@ class HttpRobotControlClient:
       "POST",
       "/gripper/open",
       {"opening": opening, "speed": speed, "release": release},
-      timeout_seconds=20.0,
+      timeout_seconds=min(self._timeout_seconds, 125.0),
       stop_on_timeout=True,
     )
 
@@ -212,7 +212,7 @@ class HttpRobotControlClient:
       "POST",
       "/gripper/close",
       {"opening": opening, "force": force, "speed": speed, "require_contact": require_contact},
-      timeout_seconds=20.0,
+      timeout_seconds=min(self._timeout_seconds, 125.0),
       stop_on_timeout=True,
     )
 

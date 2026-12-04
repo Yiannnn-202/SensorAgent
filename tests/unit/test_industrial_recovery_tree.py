@@ -57,6 +57,19 @@ class _NullLogger:
 
 
 class IndustrialRecoveryTreeTest(TestCase):
+  def test_pick_at_pose_recovery_stops_before_carry(self) -> None:
+    actionlist = build_industrial_pick_at_pose_actionlist()
+    steps = {step.name: step for step in actionlist.steps}
+
+    self.assertNotIn("pick_staging_joints", steps)
+    self.assertNotIn("carry_joints", steps)
+    self.assertEqual(
+      steps["plan_pick_at_pose"].input["orientation"],
+      "{{ orientation }}",
+    )
+    self.assertEqual(steps["pick"].input["open_opening"], "{{ open_opening }}")
+    self.assertEqual(steps["pick"].input["descent_speed"], "{{ descent_speed }}")
+
   def test_nominal_recovery_tree_succeeds_without_recovery(self) -> None:
     runtime, tool_runtime, _ = _make_runtime()
 
@@ -329,7 +342,9 @@ class IndustrialRecoveryTreeTest(TestCase):
     tree = build_industrial_recovery_pick_place_tree()
     pick_node = next(node for node in tree.nodes if node.name == "pick")
 
-    self.assertEqual(pick_node.input["close_opening"], 0.032)
+    self.assertEqual(pick_node.input["close_opening"], "{{ object.grasp_opening }}")
+    self.assertEqual(pick_node.input["open_opening"], "{{ object.pick_opening }}")
+    self.assertEqual(pick_node.input["descent_speed"], "{{ object.pick_descent_speed }}")
     self.assertEqual(pick_node.input["gripper_force"], 1.0)
 
   def test_grasp_failure_recovers_by_re_pick(self) -> None:
@@ -1074,6 +1089,13 @@ def _config_detection(position: list[float] | None = None) -> dict:
     "confidence": 1.0,
     "object_id": "roller",
     "pose_3d": [*pose[:3], 0.0, 0.0, 0.0],
+    "release_opening": 0.063,
+    "grasp_opening": 0.032,
+    "release_z": 0.22,
+    "pick_offset_z": 0.04,
+    "grasp_orientation": [0.70710678, 0.70710678, 0.0, 0.0],
+    "pick_opening": 0.05,
+    "pick_descent_speed": 0.25,
   }
 
 
