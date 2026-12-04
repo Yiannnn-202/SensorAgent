@@ -46,5 +46,3 @@ def _profile_orientation(profile: Mapping[str, object]) -> list[float]:
   ):
     raise ValueError("release_profiles.grasp_orientation must contain four numbers")
   return [float(item) for item in value]
-
-
