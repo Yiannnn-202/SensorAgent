@@ -28,10 +28,15 @@ def load_llm_config_from_env() -> LlmConfig:
   """Load LLM configuration from .env and process environment."""
 
   load_dotenv()
-  provider = os.environ.get("SENSORAGENT_LLM_PROVIDER", "deepseek")
-  base_url = os.environ.get("SENSORAGENT_LLM_BASE_URL", "https://api.deepseek.com")
+  provider = os.environ.get("SENSORAGENT_LLM_PROVIDER", "deepseek").strip()
+  is_openai = provider.casefold() == "openai"
+  default_base_url = (
+    "https://api.openai.com/v1" if is_openai else "https://api.deepseek.com"
+  )
+  default_model = "gpt-4o-mini" if is_openai else "deepseek-v4-flash"
+  base_url = os.environ.get("SENSORAGENT_LLM_BASE_URL", default_base_url)
   api_key = os.environ.get("SENSORAGENT_LLM_API_KEY", "")
-  model = os.environ.get("SENSORAGENT_LLM_MODEL", "deepseek-v4-flash")
+  model = os.environ.get("SENSORAGENT_LLM_MODEL", default_model)
   if not api_key:
     raise LlmError("SENSORAGENT_LLM_API_KEY is required")
   return LlmConfig(provider=provider, base_url=base_url, api_key=api_key, model=model)
@@ -65,7 +70,7 @@ class OpenAICompatibleClient:
       response = requests.post(
         endpoint,
         headers={
-          "Authorization": f"******",
+          "Authorization": f"Bearer {self._config.api_key}",
           "Content-Type": "application/json",
         },
         json=payload,

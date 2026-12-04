@@ -91,8 +91,8 @@ class RobotBridgeNode(Node):
         self.declare_parameter("maximum_gripper_effort", 20.0)
         self.declare_parameter("planning_attempts", 10)
         self.declare_parameter("planning_time", 10.0)
-        self.declare_parameter("motion_timeout", 90.0)
-        self.declare_parameter("gripper_timeout", 15.0)
+        self.declare_parameter("motion_timeout", 720.0)
+        self.declare_parameter("gripper_timeout", 120.0)
         self.declare_parameter("cartesian_max_step", 0.01)
         self.declare_parameter("cartesian_min_fraction", 0.98)
         self.declare_parameter("position_tolerance", 0.005)
@@ -751,7 +751,7 @@ class RobotBridgeNode(Node):
                         self._gripper_status = "error"
                 return _response(False, error_code=error, message=error)
 
-            if not closing and not self._wait_for_gripper_opening(opening, timeout=min(self._gripper_timeout, 8.0)):
+            if not closing and not self._wait_for_gripper_opening(opening, timeout=self._gripper_timeout):
                 with self._state_lock:
                     self._gripper_status = "error"
                 return _response(
@@ -772,7 +772,7 @@ class RobotBridgeNode(Node):
 
             success = bool(result.reached_goal or (closing and result.stalled))
             if not closing and not success:
-                success = self._wait_for_gripper_opening(opening, timeout=min(self._gripper_timeout, 8.0))
+                success = self._wait_for_gripper_opening(opening, timeout=self._gripper_timeout)
                 if success:
                     with self._state_lock:
                         self._gripper_status = "open"

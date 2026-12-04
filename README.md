@@ -252,6 +252,8 @@ bash scripts/linux/run_rm65_b_sim.sh
 ```
 
 An optional shell alias can reduce this to `sensoragent-sim`.
+RViz is disabled by default in the combined launch; use
+`bash scripts/linux/run_rm65_b_sim.sh start_rviz:=true` to enable it.
 
 To start Gazebo without MoveIt and RViz:
 

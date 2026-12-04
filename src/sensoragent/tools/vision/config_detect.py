@@ -5,27 +5,7 @@ from __future__ import annotations
 from typing import Mapping
 
 from sensoragent.schemas import ToolCall, ToolResult, ToolSpec
-
-
-DEFAULT_GRASP_ORIENTATION = [0.0, 1.0, 0.0, 0.0]
-
-
-def _profile_float(profile: Mapping[str, object], key: str, default: float) -> float:
-  value = profile.get(key, default)
-  if not isinstance(value, (int, float)) or isinstance(value, bool):
-    raise ValueError(f"release_profiles.{key} must be numeric")
-  return float(value)
-
-
-def _profile_orientation(profile: Mapping[str, object]) -> list[float]:
-  value = profile.get("grasp_orientation", DEFAULT_GRASP_ORIENTATION)
-  if (
-    not isinstance(value, (list, tuple))
-    or len(value) != 4
-    or not all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value)
-  ):
-    raise ValueError("release_profiles.grasp_orientation must contain four numbers")
-  return [float(item) for item in value]
+from sensoragent.tools.vision.object_profile import object_profile
 
 
 class VisionConfigDetectTool:
@@ -82,10 +62,6 @@ class VisionConfigDetectTool:
         error=f"OBJECT_NOT_FOUND: no configured object matches '{query}'",
       )
     label, pose_3d = match
-    profile = {
-      **self._release_profiles.get("default", {}),
-      **self._release_profiles.get(label, {}),
-    }
     return ToolResult(
       tool=self.spec.name,
       success=True,
@@ -95,10 +71,6 @@ class VisionConfigDetectTool:
         "confidence": 1.0,
         "object_id": label,
         "pose_3d": pose_3d,
-        "release_opening": _profile_float(profile, "opening", 0.0848),
-        "grasp_opening": _profile_float(profile, "grasp_opening", 0.032),
-        "release_z": _profile_float(profile, "place_z", 0.25),
-        "pick_offset_z": _profile_float(profile, "pick_offset_z", 0.04),
-        "grasp_orientation": _profile_orientation(profile),
+        **object_profile(self._release_profiles, label),
       },
     )

@@ -17,6 +17,7 @@ tools:
     - gripper.get_state
     - vision.config_detect
     - vision.open_vocab_detect
+    - vision.grounded_sam2
     - vision.capture_frame
     - vision.verify_object_lifted
     - vision.verify_object_in_bin
@@ -41,7 +42,7 @@ integrations:
     backend: http
     endpoint: http://127.0.0.1:8765
     # Must exceed the bridge timeout while Gazebo runs below real time on WSL.
-    timeout_seconds: 720.0
+    timeout_seconds: 750.0
   vision:
     backend: grounding_dino
     grounding_dino_model: IDEA-Research/grounding-dino-tiny
@@ -127,14 +128,13 @@ scene:
     metal_short_bolt_03: [-0.1625, 0.045, 0.1525, 0.0, 0.0, 0.0]
   release_profiles:
     default: {opening: 0.0848, place_z: 0.25, pick_offset_z: 0.04, grasp_orientation: [0.0, 1.0, 0.0, 0.0]}
-    # For horizontal long parts whose long axis is along base_link X, rotate the
-    # top-down gripper 90 degrees so the fingers close across the short width.
+    # Keep the TCP at the roller center while clearing the workbench collision.
     # Open only enough to release each part while keeping the fingers below the bin walls.
-    roller: {opening: 0.063, place_z: 0.22, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
-    滚轮: {opening: 0.063, place_z: 0.22, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
-    metal_roller_01: {opening: 0.063, place_z: 0.22, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
-    metal_roller_02: {opening: 0.063, place_z: 0.22, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
-    metal_roller_03: {opening: 0.063, place_z: 0.22, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
+    roller: {opening: 0.063, pick_opening: 0.05, pick_descent_speed: 0.25, place_z: 0.22, pick_offset_z: 0.04, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
+    滚轮: {opening: 0.063, pick_opening: 0.05, pick_descent_speed: 0.25, place_z: 0.22, pick_offset_z: 0.04, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
+    metal_roller_01: {opening: 0.063, pick_opening: 0.05, pick_descent_speed: 0.25, place_z: 0.22, pick_offset_z: 0.04, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
+    metal_roller_02: {opening: 0.063, pick_opening: 0.05, pick_descent_speed: 0.25, place_z: 0.22, pick_offset_z: 0.04, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
+    metal_roller_03: {opening: 0.063, pick_opening: 0.05, pick_descent_speed: 0.25, place_z: 0.22, pick_offset_z: 0.04, grasp_orientation: [0.70710678, 0.70710678, 0.0, 0.0]}
     hex_nut: {opening: 0.063, place_z: 0.22}
     六角螺母: {opening: 0.063, place_z: 0.22}
     metal_hex_nut_01: {opening: 0.063, place_z: 0.22}

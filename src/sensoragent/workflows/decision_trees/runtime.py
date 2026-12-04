@@ -277,6 +277,7 @@ def _update_world_state(
   if result.success:
     if node.target in {
       "vision.config_detect",
+      "vision.gazebo_ground_truth_detect",
       "vision.open_vocab_detect",
       "vision.grounded_sam2",
       "vision.dual_branch_detect",

@@ -114,6 +114,34 @@ class CompetitionSortingSessionScriptTest(TestCase):
     self.assertEqual(calls[0]["input"]["spatial_constraint"]["relation"], "left")
     self.assertEqual(result["world_state"]["bins"]["bin_cell_3"]["occupied_by"], "roller_001")
 
+  def test_sim_failure_promotes_failed_node_error_to_task_event(self) -> None:
+    module, session = self._sim_session()
+    failure = "GRIPPER_FAILED: test failure"
+
+    def fail_tree(tree, _input_data, _trace):
+      return DecisionTreeResult(
+        decision_tree=tree.name,
+        success=False,
+        nodes=[
+          DecisionNodeResult(
+            node="pick",
+            success=False,
+            error=failure,
+          )
+        ],
+        output={},
+      )
+
+    session.bundle.decision_tree_runtime.run = fail_tree
+
+    result = session.handle_text("把最近的滚轮放到一号格", turn_index=0)
+
+    self.assertFalse(result["success"])
+    self.assertEqual(result["execution"]["error"], failure)
+    failed_event = result["world_state"]["history"][-1]
+    self.assertEqual(failed_event["event"], "sim_visual_task_failed")
+    self.assertEqual(failed_event["error"], failure)
+
   def test_hardware_backend_uses_hardware_pick_place_actionlist(self) -> None:
     module = _load_module()
     config = module.load_config(ROOT / "configs" / "competition_hardware.yaml")

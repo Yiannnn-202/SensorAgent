@@ -23,6 +23,13 @@ class ConfigLoaderTest(TestCase):
     self.assertIn("vision.dual_branch_detect", bundle.tool_registry.names())
     self.assertIn("industrial.recovery_pick_place_tree", bundle.decision_trees)
 
+  def test_robot_sorting_sim_enables_grounding_dino_tree_tool(self) -> None:
+    config = load_config(ROOT / "configs" / "robot_sorting_sim.yaml")
+    bundle = build_agent_from_env(ROOT / "configs" / "robot_sorting_sim.yaml")
+
+    self.assertIn("vision.grounded_sam2", config.tools.enabled)
+    self.assertIn("vision.grounded_sam2", bundle.tool_registry.names())
+
   def test_competition_sim_uses_live_dual_branch_perception(self) -> None:
     config = load_config(ROOT / "configs" / "competition_sim.yaml")
 
@@ -34,6 +41,16 @@ class ConfigLoaderTest(TestCase):
     self.assertIn("vision.capture_frame", config.tools.enabled)
     self.assertNotIn("vision.config_detect", config.tools.enabled)
     self.assertIn("bin_cell_3", config.scene.place_targets)
+
+  def test_ground_truth_demo_is_explicitly_simulation_only(self) -> None:
+    config_path = ROOT / "configs" / "competition_sim_ground_truth.yaml"
+    config = load_config(config_path)
+    bundle = build_agent_from_config(config_path)
+
+    self.assertEqual(config.integrations.vision["backend"], "gazebo_ground_truth")
+    self.assertIn("vision.gazebo_ground_truth_detect", config.tools.enabled)
+    self.assertNotIn("vision.capture_frame", config.tools.enabled)
+    self.assertIn("vision.gazebo_ground_truth_detect", bundle.tool_registry.names())
 
   def test_competition_eval_is_local_fake_backend(self) -> None:
     config = load_config(ROOT / "configs" / "competition_eval.yaml")

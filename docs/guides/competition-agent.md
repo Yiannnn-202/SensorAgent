@@ -62,16 +62,50 @@ bash scripts/linux/run_sim_agent.sh --dry-run
 bash scripts/linux/run_sim_agent.sh --no-start-stack
 bash scripts/linux/run_sim_agent.sh --llm-grounding-mode fallback
 bash scripts/linux/run_sim_agent.sh --no-llm-grounding
+bash scripts/linux/run_sim_agent.sh --bridge-wait 300 --ready-wait 300
 ```
 
 `--dry-run` switches robot execution to the fake backend. `--no-start-stack`
 assumes Gazebo/MoveIt/bridge are already running.
+On WSLg, MoveIt RViz uses Mesa llvmpipe software rendering to avoid WSL's
+unstable hardware OpenGL path. Gazebo's 3D GUI uses OGRE2, while its sensor
+rendering remains on OGRE.
 Constrained LLM grounding is enabled by default in `assist` mode, so the LLM can
 refine rule-ready intents within the same strict whitelist, add a missing
 spatial selector, or request clarification for vague wording without being
 allowed to output coordinates or robot actions. `--llm-grounding-mode fallback`
 calls the LLM only after rule grounding fails. `--no-llm-grounding` disables
 external LLM calls for offline/rules-only runs.
+
+### LangGraph routing
+
+To add a LangGraph routing gate before the existing local command grounder and
+sorting workflow, install the optional extra:
+
+```bash
+python -m pip install -e ".[langgraph]"
+```
+
+Set `SENSORAGENT_LLM_PROVIDER=openai` and `SENSORAGENT_LLM_API_KEY` in the
+local environment or an uncommitted `.env` file. OpenAI defaults to
+`https://api.openai.com/v1` and `gpt-4o-mini`; override these with
+`SENSORAGENT_LLM_BASE_URL` and `SENSORAGENT_LLM_MODEL` if needed. Never commit
+the API key.
+
+With the simulation stack already running, invoke one command through
+LangGraph:
+
+```bash
+python scripts/linux/run_competition_sorting_session.py \
+  --config configs/robot_sorting_sim.yaml \
+  --backend sim --execute --langgraph --command "把最近的滚柱放到一号格"
+```
+
+LangGraph only decides whether to dispatch the original request or ask for
+clarification. It does not generate robot actions or coordinates; dispatched
+text still passes through SensorAgent's local grounding, validation, and
+approved workflow. The LLM grounding option remains enabled by default and may
+make an additional constrained model call.
 
 Example commands after the prompt appears:
 
@@ -87,6 +121,27 @@ The simulation path captures Gazebo RGB-D frames and uses
 `vision.dual_branch_detect` for object perception. The configured ontology is
 used only for language grounding and supported-class validation; object position
 comes from the vision output consumed by the recovery DecisionTree.
+
+For a deterministic pick-and-place demo when the industrial detector weights
+are unavailable, use the separate `configs/competition_sim_ground_truth.yaml`
+configuration:
+
+```bash
+python scripts/linux/run_competition_sorting_session.py \
+  --config configs/competition_sim_ground_truth.yaml \
+  --backend sim --execute --command "把最近的滚柱放到一号格"
+```
+
+This mode reads model names and poses from Gazebo's world-state topic and
+transforms them into `base_link`; it is simulation-only ground truth, not camera
+recognition. Keep it confined to Gazebo demos and use the standard simulation
+or hardware configuration for camera-based perception.
+
+The roller profile in `configs/robot_sorting_sim.yaml` uses a 40 mm TCP height
+offset, a 50 mm pre-grasp jaw opening, and a 0.25 descent speed to reduce contact
+impact. Grasp success is confirmed from the measured Gazebo object lift, not only
+from gripper stall feedback. Keep the configured lift threshold strict; tune the
+pose against the model and verify the object's final bin pose independently.
 
 Known industrial classes route to YOLO11-seg. Unknown/open-language targets
 route to the GroundingDINO + SAM2 branch. GroundingDINO produces text-grounded

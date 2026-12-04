@@ -83,6 +83,36 @@ class _MaskRefiner:
     return [[[1.0, 1.0], [5.0, 1.0], [5.0, 5.0], [1.0, 5.0]]]
 
 
+class _RecordingBoxDetector(_BoxDetector):
+  def __init__(self) -> None:
+    self.image_paths: list[str | None] = []
+
+  def detect(
+    self,
+    *,
+    query: str,
+    image_path: str | None,
+    depth_path: str | None,
+    options: VisionInferenceOptions,
+  ) -> VisionDetection:
+    self.image_paths.append(image_path)
+    return super().detect(
+      query=query,
+      image_path=image_path,
+      depth_path=depth_path,
+      options=options,
+    )
+
+
+class _RecordingMaskRefiner(_MaskRefiner):
+  def __init__(self) -> None:
+    self.image_paths: list[str] = []
+
+  def segment(self, *, image_path: str, bbox_2d, device: str | None):
+    self.image_paths.append(image_path)
+    return super().segment(image_path=image_path, bbox_2d=bbox_2d, device=device)
+
+
 class _EmptyMaskRefiner:
   def segment(self, *, image_path: str, bbox_2d, device: str | None):
     del image_path, bbox_2d, device
@@ -131,6 +161,27 @@ def test_grounded_sam2_requires_and_returns_a_real_mask() -> None:
   ContractValidator(ROOT / "contracts").validate_tool_output(
     "vision.grounded_sam2", result.output
   )
+
+
+def test_grounded_sam2_uses_png_for_sam_when_detector_input_is_npy(
+  tmp_path: Path,
+) -> None:
+  npy_path = tmp_path / "rgb.npy"
+  png_path = tmp_path / "rgb.png"
+  npy_path.touch()
+  png_path.touch()
+  detector = _RecordingBoxDetector()
+  mask_refiner = _RecordingMaskRefiner()
+  tool = VisionGroundedSam2Tool(
+    detector=detector,
+    mask_refiner=mask_refiner,
+  )
+
+  result = tool.run(_call(image_path=str(npy_path)))
+
+  assert result.success
+  assert detector.image_paths == [str(npy_path)]
+  assert mask_refiner.image_paths == [str(png_path)]
 
 
 def test_grounded_sam2_fails_instead_of_falling_back_to_a_box() -> None:

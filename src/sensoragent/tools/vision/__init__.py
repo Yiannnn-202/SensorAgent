@@ -3,6 +3,7 @@
 from sensoragent.tools.vision.capture import VisionCaptureFrameTool
 from sensoragent.tools.vision.config_detect import VisionConfigDetectTool
 from sensoragent.tools.vision.grounded_sam2 import VisionGroundedSam2Tool
+from sensoragent.tools.vision.gazebo_ground_truth import VisionGazeboGroundTruthDetectTool
 from sensoragent.tools.vision.labels import (
   DEFAULT_INDUSTRIAL_LABELS,
   INDUSTRIAL_LABEL_ALIASES,
@@ -41,6 +42,7 @@ __all__ = [
   "VisionDualBranchDetectTool",
   "VisionDetection",
   "VisionGroundedSam2Tool",
+  "VisionGazeboGroundTruthDetectTool",
   "VisionInferenceOptions",
   "VisionOpenVocabularyDetectTool",
   "VisionYolo11SegDetectTool",

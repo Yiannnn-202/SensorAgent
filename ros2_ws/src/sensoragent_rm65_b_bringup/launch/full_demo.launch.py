@@ -27,6 +27,7 @@ def generate_launch_description():
             "auto_focus_robot": LaunchConfiguration("auto_focus_robot"),
             "world_file": LaunchConfiguration("world_file"),
             "bridge_camera": LaunchConfiguration("bridge_camera"),
+            "start_rviz": LaunchConfiguration("start_rviz"),
         }.items(),
     )
 
@@ -54,9 +55,18 @@ def generate_launch_description():
 
     return LaunchDescription(
         [
-            DeclareLaunchArgument("render_engine", default_value="ogre"),
+            DeclareLaunchArgument(
+                "render_engine",
+                default_value="ogre",
+                description="Gazebo server rendering engine; GUI uses OGRE2.",
+            ),
             DeclareLaunchArgument("auto_focus_robot", default_value="false"),
             DeclareLaunchArgument("start_moveit", default_value="true"),
+            DeclareLaunchArgument(
+                "start_rviz",
+                default_value="false",
+                description="Start RViz; disable it if the display backend is unstable.",
+            ),
             DeclareLaunchArgument("start_robot_bridge", default_value="true"),
             DeclareLaunchArgument(
                 "robot_bridge_host",

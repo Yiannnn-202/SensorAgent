@@ -2,6 +2,9 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from moveit_configs_utils import MoveItConfigsBuilder
 
@@ -49,11 +52,18 @@ def generate_launch_description():
         "config",
         "moveit.rviz",
     )
+    rviz_environment = {}
+    if os.environ.get("WSL_DISTRO_NAME") and os.environ.get("WAYLAND_DISPLAY"):
+        rviz_environment = {
+            "LIBGL_ALWAYS_SOFTWARE": "1",
+            "GALLIUM_DRIVER": "llvmpipe",
+        }
     rviz = Node(
         package="rviz2",
         executable="rviz2",
         output="log",
         arguments=["-d", rviz_config],
+        additional_env=rviz_environment,
         parameters=[
             moveit_config.robot_description,
             moveit_config.robot_description_semantic,
@@ -61,6 +71,7 @@ def generate_launch_description():
             moveit_config.planning_pipelines,
             {"use_sim_time": True},
         ],
+        condition=IfCondition(LaunchConfiguration("start_rviz")),
     )
 
     static_scene_publisher = Node(
@@ -76,4 +87,11 @@ def generate_launch_description():
         ],
     )
 
-    return LaunchDescription([move_group, static_scene_publisher, rviz])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument("start_rviz", default_value="true"),
+            move_group,
+            static_scene_publisher,
+            rviz,
+        ]
+    )
